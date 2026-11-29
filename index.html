@@ -204,7 +204,6 @@
       <span id="month-count" class="muted"></span>
       <button type="button" id="tv-go" class="ghost">ייבוא עסקאות מהפלטפורמה</button>
     </div>
-    <div id="manual-bar" class="banner info" hidden></div>
     <div id="pending" class="banner info" hidden></div>
     <div class="card table-wrap">
       <table id="trades-table">
@@ -228,27 +227,6 @@
           <div class="seg" id="unit"><button type="button" data-v="usd">$</button><button type="button" data-v="R">R</button></div>
         </div>
       </div>
-    </div>
-    <div class="card acct-card">
-      <h2>מצב התיק</h2>
-      <div class="kpis acct" id="acct-body"></div>
-      <details>
-        <summary>הגדרות התיק (לבדוק מול הדשבורד של לוסיד)</summary>
-        <div class="fgrid">
-          <label>יתרת התחלה ($) <input type="number" id="s-acctStart" min="0" step="1"></label>
-          <label>דרואודאון ($) <input type="number" id="s-acctDD" min="1" step="1"></label>
-          <label>סוג הדרואודאון
-            <select id="s-ddType"><option value="eod">נגרר לפי סוף יום (EOD)</option><option value="static">קבוע מיתרת ההתחלה</option></select>
-          </label>
-          <label>יעד רווח ($) <input type="number" id="s-acctTarget" min="1" step="1"></label>
-          <label>הפסד יומי מקסימלי של לוסיד ($) <input type="number" id="s-acctDaily" min="1" step="1"></label>
-          <label>קו הדרואודאון כפי שלוסיד מראה ($, לא חובה) <input type="number" id="s-acctLine" min="0" step="1" placeholder="אם שונה מהחישוב"></label>
-          <label>העסקאות של התיק
-            <select id="s-acctKind"><option value="real">חשבון אמיתי</option><option value="demo">חשבון דמו</option></select>
-          </label>
-          <label>מתאריך <input type="date" id="s-acctFrom"></label>
-        </div>
-      </details>
     </div>
     <div class="kpis" id="kpis"></div>
     <div class="tiles" id="tiles"></div>
@@ -397,6 +375,6 @@
 
 <dialog id="viewer"><img id="viewer-img" alt="תמונה מוגדלת"></dialog>
 <div id="tip" class="tip" hidden></div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

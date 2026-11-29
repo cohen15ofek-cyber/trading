@@ -9,9 +9,7 @@ const SCORE = [
   ['calm', 'כניסה רגועה, לא מתוך FOMO או נקמה', 10],
   ['exit', 'יציאה לפי התוכנית', 10],
 ];
-const DEFAULTS = { phase: '1', start: '', maxContracts: 1, maxLoss: 200,
-  // The funded / evaluation account: starting balance, drawdown, profit target, and which trades belong to it.
-  acctStart: 25000, acctDD: 1000, acctTarget: 1250, acctDaily: 600, ddType: 'eod', acctLine: 0, acctKind: 'real', acctFrom: '' };
+const DEFAULTS = { phase: '1', start: '', maxContracts: 1, maxLoss: 200 };
 // Dollars per point, to turn a stop in points into dollars at risk.
 const POINT_VALUE = { NQ: 20, MNQ: 2, ES: 50, MES: 5 };
 // The position-size rule: at most S.maxContracts micro contracts. A full-size contract counts as 10 micros.
@@ -201,9 +199,7 @@ function analyzeDay(date) {
     broken: [...broken].sort((a, b) => a - b), kept: skipped || (ts.length > 0 && !broken.size && !flagged && !gate.headNo) };
 }
 const inRange = date => month === 'all' || date.startsWith(month);
-let showManual = false;
-const filtered = () => trades.filter(t => (showManual ? !t.ext && acctOf(t) === S.acctKind && (!S.acctFrom || t.date >= S.acctFrom)
-  : inRange(t.date) && (acct === 'all' || acctOf(t) === acct))).sort(byTime);
+const filtered = () => trades.filter(t => inRange(t.date) && (acct === 'all' || acctOf(t) === acct)).sort(byTime);
 const tradingDays = () => [...new Set(trades.map(t => t.date))].sort();
 // Days that count for the process: days with trades, and days that were skipped because of the rules.
 const processDays = () => [...new Set([...tradingDays(), ...[...days.keys()].filter(d => analyzeDay(d).skipped)])].sort();
@@ -573,38 +569,6 @@ function renderTiles(list) {
     ['ציון ממוצע', sc == null ? '—' : sc.toFixed(0)],
   ].map(tile));
 }
-// The account as the prop firm sees it: balance, room to the drawdown line, distance to the target.
-function renderAccount() {
-  const ts = trades.filter(t => acctOf(t) === S.acctKind && (!S.acctFrom || t.date >= S.acctFrom));
-  const dayNet = d => ts.filter(t => t.date === d).reduce((s, t) => s + pnlOf(t), 0);
-  const days = [...new Set(ts.map(t => t.date))].sort();
-  const bal = S.acctStart + ts.reduce((s, t) => s + pnlOf(t), 0);
-  // End-of-day trailing: the line follows the highest closing balance of finished days.
-  let run = S.acctStart, peak = S.acctStart;
-  for (const d of days) { run += dayNet(d); if (d < localDate()) peak = Math.max(peak, run); }
-  const line = S.acctLine > 0 ? S.acctLine : S.ddType === 'static' ? S.acctStart - S.acctDD : peak - S.acctDD;
-  const room = bal - line, target = S.acctStart + S.acctTarget, toGo = target - bal;
-  const manual = ts.filter(t => !t.ext);
-  const usd = v => (v < 0 ? '−$' : '$') + (Math.round(Math.abs(v) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-  const bar = (frac, cls) => { const b = el('div', { className: 'progress acct-bar ' + cls }, el('div')); b.firstChild.style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; return b; };
-  $('#acct-body').replaceChildren(
-    kpi('יתרה', usd(bal), upDown(bal - S.acctStart), null,
-      [el('span', { className: 'muted', textContent: `${money(bal - S.acctStart)} מהתחלה · ${ts.length === 1 ? 'עסקה אחת' : ts.length + ' עסקאות'}` }),
-        // Trades logged by hand next to imported ones are the usual reason the balance differs from the firm's.
-        ...(manual.length && ts.some(t => t.ext) ? [el('span', { className: 'warn acct-manual', textContent:
-          `מתוכן ${manual.length === 1 ? 'עסקה אחת נרשמה' : manual.length + ' עסקאות נרשמו'} ביד ולא יובאו מהפלטפורמה: ${money(manual.reduce((s, t) => s + pnlOf(t), 0))}. `
-          + 'אם היתרה לא תואמת ללוסיד, אלה כנראה כפולות.' }),
-          el('button', { type: 'button', className: 'link', textContent: 'להציג אותן ביומן', onclick: () => { showManual = true; showView('journal'); render(); } })] : [])]),
-    kpi('מרחק מהדרואודאון', usd(room), room <= S.acctDD * 0.3 ? 'down' : '', null,
-      [bar(room / S.acctDD, room <= S.acctDD * 0.3 ? 'danger' : ''), el('span', { className: 'muted', textContent: `הקו: ${usd(line)}` + (S.acctLine > 0 ? ' (הוזן ידנית)' : '') })]),
-    // The firm's daily loss limit counts from the start of the day; today's profit adds room.
-    (() => { const today = dayNet(localDate()), left = S.acctDaily + today;
-      return kpi('היום עד ההפסד היומי', usd(left), left <= S.acctDaily * 0.3 ? 'down' : '', null,
-        [bar(left / S.acctDaily, left <= S.acctDaily * 0.3 ? 'danger' : ''),
-          el('span', { className: 'muted', textContent: `לוסיד: ${usd(S.acctDaily)} · החוק שלך: ${usd(S.maxLoss)} · היום: ${money(today)}` })]); })(),
-    kpi('עד יעד הרווח', toGo > 0 ? usd(toGo) : 'הושג', toGo <= 0 ? 'up' : '', null,
-      [bar((bal - S.acctStart) / S.acctTarget, 'goal'), el('span', { className: 'muted', textContent: `היעד: ${usd(target)}` })]));
-}
 // The month as a calendar: trades, dollars and R per day, with a total for each week.
 function renderCalendar(list) {
   const box = $('#calendar');
@@ -776,15 +740,7 @@ function renderBars(sel, list, keysOf, order, inR = unit === 'R') {
 /* ---------- journal ---------- */
 const rulesLabel = t => pendingOf(t) ? '● להשלמה' : t.kept === false ? '✗ ' + ((t.broken || []).length ? 'חוק ' + t.broken.join(', ') : 'נשבר חוק')
   : t.kind === 'random' ? '~ סתם' : t.kind === 'plan' ? '✓ תוכנית' : t.kept === true ? '✓ עמדתי' : '—';
-function renderManualBar() {
-  const box = $('#manual-bar');
-  box.hidden = !showManual;
-  if (showManual) box.replaceChildren(el('span', { textContent: 'מוצגות רק עסקאות של התיק שנרשמו ביד ולא יובאו מהפלטפורמה. '
-    + 'עסקה שקיימת גם בייבוא היא כפולה: אפשר למחוק אותה, או לחבר אותה בייבוא הבא.' }),
-    el('button', { type: 'button', className: 'ghost', textContent: 'להציג את כל העסקאות', onclick: () => { showManual = false; render(); } }));
-}
 function renderPending() {
-  renderManualBar();
   const pend = trades.filter(pendingOf).sort(byTime);
   const box = $('#pending');
   box.hidden = !pend.length;
@@ -1394,7 +1350,7 @@ function renderMonths() {
 function render() {
   const list = filtered();
   renderMonths(); renderPre(); renderAnalyses(); renderRules(); renderTable(list);
-  renderAccount(); renderTiles(list); renderCalendar(list); renderLeaks(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
+  renderTiles(list); renderCalendar(list); renderLeaks(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
   renderBars('#by-kept', list, t => [kindLabel(t)], [...Object.values(KIND), 'עמדתי בחוקים (לפני הסיווג)', 'לא סווג']);
   renderBars('#by-rule', list.filter(t => t.kept === false), t => (t.broken || []).length ? t.broken.map(b => 'חוק ' + b) : ['לא צוין']);
   renderBars('#by-dir', list, t => [DIR[t.dir] || '—'], ['לונג', 'שורט', 'ניטרלי']);
