@@ -9,7 +9,9 @@ const SCORE = [
   ['calm', 'כניסה רגועה, לא מתוך FOMO או נקמה', 10],
   ['exit', 'יציאה לפי התוכנית', 10],
 ];
-const DEFAULTS = { phase: '1', start: '', maxContracts: 1, maxLoss: 200 };
+const DEFAULTS = { phase: '1', start: '', maxContracts: 1, maxLoss: 200,
+  // The funded / evaluation account: starting balance, drawdown, profit target, and which trades belong to it.
+  acctStart: 25000, acctDD: 1000, acctTarget: 1250, acctDaily: 600, ddType: 'eod', acctLine: 0, acctKind: 'real', acctFrom: '' };
 // Dollars per point, to turn a stop in points into dollars at risk.
 const POINT_VALUE = { NQ: 20, MNQ: 2, ES: 50, MES: 5 };
 // The position-size rule: at most S.maxContracts micro contracts. A full-size contract counts as 10 micros.
@@ -568,6 +570,32 @@ function renderTiles(list) {
     ['עסקאות תוכנית', frac(list.filter(t => t.kind === 'plan').length, list.length)],
     ['ציון ממוצע', sc == null ? '—' : sc.toFixed(0)],
   ].map(tile));
+}
+// The account as the prop firm sees it: balance, room to the drawdown line, distance to the target.
+function renderAccount() {
+  const ts = trades.filter(t => acctOf(t) === S.acctKind && (!S.acctFrom || t.date >= S.acctFrom));
+  const dayNet = d => ts.filter(t => t.date === d).reduce((s, t) => s + pnlOf(t), 0);
+  const days = [...new Set(ts.map(t => t.date))].sort();
+  const bal = S.acctStart + ts.reduce((s, t) => s + pnlOf(t), 0);
+  // End-of-day trailing: the line follows the highest closing balance of finished days.
+  let run = S.acctStart, peak = S.acctStart;
+  for (const d of days) { run += dayNet(d); if (d < localDate()) peak = Math.max(peak, run); }
+  const line = S.acctLine > 0 ? S.acctLine : S.ddType === 'static' ? S.acctStart - S.acctDD : peak - S.acctDD;
+  const room = bal - line, target = S.acctStart + S.acctTarget, toGo = target - bal;
+  const usd = v => (v < 0 ? '−$' : '$') + (Math.round(Math.abs(v) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const bar = (frac, cls) => { const b = el('div', { className: 'progress acct-bar ' + cls }, el('div')); b.firstChild.style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; return b; };
+  $('#acct-body').replaceChildren(
+    kpi('יתרה', usd(bal), upDown(bal - S.acctStart), null,
+      [el('span', { className: 'muted', textContent: `${money(bal - S.acctStart)} מהתחלה · ${ts.length === 1 ? 'עסקה אחת' : ts.length + ' עסקאות'}` })]),
+    kpi('מרחק מהדרואודאון', usd(room), room <= S.acctDD * 0.3 ? 'down' : '', null,
+      [bar(room / S.acctDD, room <= S.acctDD * 0.3 ? 'danger' : ''), el('span', { className: 'muted', textContent: `הקו: ${usd(line)}` + (S.acctLine > 0 ? ' (הוזן ידנית)' : '') })]),
+    // The firm's daily loss limit counts from the start of the day; today's profit adds room.
+    (() => { const today = dayNet(localDate()), left = S.acctDaily + today;
+      return kpi('היום עד ההפסד היומי', usd(left), left <= S.acctDaily * 0.3 ? 'down' : '', null,
+        [bar(left / S.acctDaily, left <= S.acctDaily * 0.3 ? 'danger' : ''),
+          el('span', { className: 'muted', textContent: `לוסיד: ${usd(S.acctDaily)} · החוק שלך: ${usd(S.maxLoss)} · היום: ${money(today)}` })]); })(),
+    kpi('עד יעד הרווח', toGo > 0 ? usd(toGo) : 'הושג', toGo <= 0 ? 'up' : '', null,
+      [bar((bal - S.acctStart) / S.acctTarget, 'goal'), el('span', { className: 'muted', textContent: `היעד: ${usd(target)}` })]));
 }
 // The month as a calendar: trades, dollars and R per day, with a total for each week.
 function renderCalendar(list) {
@@ -1350,7 +1378,7 @@ function renderMonths() {
 function render() {
   const list = filtered();
   renderMonths(); renderPre(); renderAnalyses(); renderRules(); renderTable(list);
-  renderTiles(list); renderCalendar(list); renderLeaks(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
+  renderAccount(); renderTiles(list); renderCalendar(list); renderLeaks(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
   renderBars('#by-kept', list, t => [kindLabel(t)], [...Object.values(KIND), 'עמדתי בחוקים (לפני הסיווג)', 'לא סווג']);
   renderBars('#by-rule', list.filter(t => t.kept === false), t => (t.broken || []).length ? t.broken.map(b => 'חוק ' + b) : ['לא צוין']);
   renderBars('#by-dir', list, t => [DIR[t.dir] || '—'], ['לונג', 'שורט', 'ניטרלי']);
@@ -1436,7 +1464,7 @@ async function init() {
   $('#urge-undo').onclick = () => saveDay(curDate(), { urgeHeld: Math.max(0, (dayOf(curDate()).urgeHeld || 0) - 1) });
   for (const k of Object.keys(DEFAULTS)) {
     const input = $('#s-' + k);
-    input.value = S[k];
+    input.value = k === 'acctLine' && !S[k] ? '' : S[k];
     input.addEventListener('change', () => {
       S[k] = input.type === 'number' ? (Number(input.value) || DEFAULTS[k]) : input.value;
       localStorage.setItem('tj-settings', JSON.stringify(S));

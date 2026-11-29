@@ -265,3 +265,13 @@ td.pending { color: var(--accent-d); font-weight: 650; }
 .tv-orphans label { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13px; cursor: pointer; }
 .tv-orphan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .tv-orphan select { font-size: 13px; padding: 4px 6px; }
+
+.acct-card .kpis { margin: 0; }
+.kpis.acct { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.acct-card .kpi { box-shadow: none; background: var(--tint); }
+.acct-bar { margin: 2px 0; }
+.acct-bar div { background: var(--pos); }
+.acct-bar.danger div { background: var(--neg); }
+.acct-bar.goal div { background: var(--accent); }
+.acct-card details summary { cursor: pointer; color: var(--text2); font-size: 14px; }
+.acct-card details[open] .fgrid { margin-top: 10px; }
