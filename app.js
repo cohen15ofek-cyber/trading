@@ -1523,7 +1523,10 @@ async function init() {
       const valid = data.trades.filter(t => t && t.id && t.date);
       for (const t of valid) await put('trades', t);
       for (const d of (data.days || []).filter(d => d && d.date)) await put('days', d);
-      alert(`יובאו ${valid.length} עסקאות.`);
+      // A corrected backup can list trades to remove (duplicates replaced by the real ones).
+      const gone = (data.deleted || []).filter(id => typeof id === 'string');
+      for (const id of gone) await store('trades', 'readwrite', s => s.delete(id));
+      alert(`יובאו ${valid.length} עסקאות.` + (gone.length ? ` הוסרו ${gone.length} כפולות.` : ''));
       await refresh(); loadDayForms();
     } catch { alert('הקובץ אינו קובץ גיבוי תקין.'); }
     e.target.value = '';
