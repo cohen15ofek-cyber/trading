@@ -202,7 +202,7 @@
       <label>חודש <select class="month-select" id="m-journal"></select></label>
       <label>חשבון <select class="acct-select"><option value="all">הכול</option><option value="real">אמיתי</option><option value="demo">דמו</option></select></label>
       <span id="month-count" class="muted"></span>
-      <button type="button" id="tv-go" class="ghost">ייבוא מ־Tradovate</button>
+      <button type="button" id="tv-go" class="ghost">ייבוא עסקאות מהפלטפורמה</button>
     </div>
     <div id="pending" class="banner info" hidden></div>
     <div class="card table-wrap">
@@ -261,16 +261,22 @@
   <!-- 5. Backup -->
   <section id="view-data" class="view" hidden>
     <div class="card" id="tv-card">
-      <h2>ייבוא עסקאות מ־Tradovate</h2>
+      <h2>ייבוא עסקאות מהפלטפורמה</h2>
+      <h3>ProjectX (הפלטפורמה של לוסיד)</h3>
       <ol class="plain">
-        <li>בפלטפורמה של Tradovate במחשב: לחץ על החץ ליד שם החשבון, ואז על גלגל השיניים (⚙). נפתח Account Reports.</li>
-        <li>בחר את הלשונית <b>Orders</b> (לא Performance).</li>
-        <li>בחר טווח תאריכים, לחץ Go, ואז Download Report.</li>
-        <li>בחר כאן את הקובץ שירד. היומן יראה לך מה ייכנס לפני שהוא שומר משהו.</li>
+        <li>היכנס לפלטפורמה במחשב ופתח את הלשונית <b>Trades</b>.</li>
+        <li>לחץ על <b>EXPORT</b> בפינה הימנית התחתונה של הלשונית.</li>
+        <li>בחר טווח תאריכים רחב: מיום לפני העסקה הראשונה ועד אחרי האחרונה. לחץ Export.</li>
       </ol>
-      <p class="muted hint">בטלפון Tradovate לא מוריד קובץ עסקאות, אז את הייצוא עושים מהמחשב. הקובץ לא כולל עמלות: אפשר להכניס עמלה לחוזה, והיא תרד מהרווח של כל עסקה.</p>
+      <h3>Tradovate</h3>
+      <ol class="plain">
+        <li>במחשב: לחץ על החץ ליד שם החשבון, ואז על גלגל השיניים (⚙). נפתח Account Reports.</li>
+        <li>בחר את הלשונית <b>Orders</b> (לא Performance), טווח תאריכים, Go, ואז Download Report.</li>
+      </ol>
+      <p class="muted hint">בחר כאן את הקובץ שירד. היומן יזהה מאיזו פלטפורמה הוא, ויראה לך מה ייכנס לפני שהוא שומר משהו.
+        ב־Tradovate הקובץ לא כולל עמלות, אז אפשר להכניס עמלה לחוזה. ב־ProjectX העמלות כבר בקובץ.</p>
       <div class="row">
-        <label class="btn primary">בחירת קובץ מ־Tradovate <input type="file" id="tv-file" accept=".csv,text/csv" hidden></label>
+        <label class="btn primary">בחירת קובץ <input type="file" id="tv-file" accept=".csv,text/csv" hidden></label>
       </div>
       <div id="tv-preview"></div>
     </div>
@@ -369,6 +375,6 @@
 
 <dialog id="viewer"><img id="viewer-img" alt="תמונה מוגדלת"></dialog>
 <div id="tip" class="tip" hidden></div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

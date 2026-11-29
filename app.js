@@ -123,7 +123,9 @@ const scoreOf = t => SCORE.reduce((s, [k, , p]) => s + (t.score && t.score[k] ? 
 // An imported trade that hasn't been completed yet (no trade type, no rules answer).
 const pendingOf = t => t.src === 'tradovate' && t.kept == null && !t.kind;
 const scored = ts => ts.filter(t => !pendingOf(t));
-const money = v => (v < 0 ? '−' : v > 0 ? '+' : '') + '$' + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+// Whole dollars without cents; otherwise always two digits ($53.70, not $53.7).
+const money = v => (v < 0 ? '−' : v > 0 ? '+' : '') + '$' + Math.abs(v).toLocaleString('en-US',
+  { minimumFractionDigits: Math.round(Math.abs(v) * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const num = (v, d = 2) => v == null || !isFinite(v) ? '—' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const cls = v => v > 0 ? 'pos-mark' : v < 0 ? 'neg-mark' : '';
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -693,7 +695,8 @@ function renderEquity(list) {
     first: list.length ? list[0].date : '', last: list.length ? list[list.length - 1].date : '' });
 }
 function renderScores() {
-  const ds = tradingDays().filter(inRange).map(analyzeDay);
+  // Days whose trades all wait for completion have no score yet.
+  const ds = tradingDays().filter(inRange).map(analyzeDay).filter(d => d.score != null);
   lineChart($('#scores'), ds.map(d => ({ y: d.score, tip: `${d.date} · ציון ${d.score.toFixed(0)} · ${d.n} עסקאות · ${d.kept ? 'עמדתי בחוקים' : 'נשבר חוק' + (d.broken.length ? ' ' + d.broken.join(', ') : '')}` })),
     { label: 'ציון משמעת יומי', lo: 0, hi: 100, step: 25, ref: 100, fmt: v => String(v),
       first: ds.length ? ds[0].date : '', last: ds.length ? ds[ds.length - 1].date : '' });
@@ -742,7 +745,7 @@ function renderPending() {
   const box = $('#pending');
   box.hidden = !pend.length;
   if (!pend.length) return;
-  box.replaceChildren(el('span', { textContent: (pend.length === 1 ? 'עסקה אחת מ־Tradovate מחכה' : pend.length + ' עסקאות מ־Tradovate מחכות')
+  box.replaceChildren(el('span', { textContent: (pend.length === 1 ? 'עסקה מיובאת אחת מחכה' : pend.length + ' עסקאות מיובאות מחכות')
     + ' להשלמה: סוג העסקה, מה עבר לי בראש והסטופ. עד אז ' + (pend.length === 1 ? 'היא לא נכנסת' : 'הן לא נכנסות') + ' לציון.' }),
     el('button', { type: 'button', className: 'primary', textContent: 'להשלמת הבאה', onclick: () => openForm(pend[0]) }));
 }
@@ -773,7 +776,7 @@ function renderTable(list) {
       line('סוג העסקה', kindOf(t) ? kindLabel(t) + ((t.randomWhy || []).length
         ? ' · ' + t.randomWhy.map(w => (RANDOM_WHY.find(o => o[0] === w) || [, w])[1]).join(', ') : '') : '');
       line('טעויות בניהול', mistakesOf(t).map(m => (MISTAKES.find(o => o[0] === m) || [, m])[1]).join(' · '));
-      if (t.src === 'tradovate') line('מ־Tradovate', [t.entryPrice != null && `כניסה ${t.entryPrice} → יציאה ${t.exitPrice}`,
+      if (t.src === 'tradovate') line('מהפלטפורמה', [t.entryPrice != null && `כניסה ${t.entryPrice} → יציאה ${t.exitPrice}`,
         t.qty != null && `${t.qty} חוזים`, t.fees ? 'עמלות ' + money(-t.fees) : '', t.time && t.exitTime && `${t.time}–${t.exitTime}`,
         t.tvAccount && 'חשבון ' + t.tvAccount].filter(Boolean).join(' · '));
       line('ניהול העסקה', [t.setup && 'סטאפ: ' + t.setup, t.qty != null && `${t.qty} חוזים`, t.stopPts != null && `סטופ ${t.stopPts} נק׳`, t.risk != null && 'סיכון: $' + t.risk, t.rr != null && 'יחס: 1:' + t.rr,
@@ -1001,12 +1004,17 @@ function parseStamp(s, dmy) {
     if (m[7]) st.abs = Date.parse(s.replace(' ', 'T'));
     return st;
   }
-  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(s);
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(AM|PM)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
   if (!m) return null;
   const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
   let h = +m[4]; if (m[7]) { h %= 12; if (/pm/i.test(m[7])) h += 12; }
   const [mo, d] = dmy ? [+m[2], +m[1]] : [+m[1], +m[2]];
-  return { y, mo, d, h, mi: +m[5], s: +(m[6] || 0) };
+  const st = { y, mo, d, h, mi: +m[5], s: +(m[6] || 0) };
+  if (m[8]) {   // "11/25/2026 16:40:05 +02:00": a real moment
+    const off = m[8].toUpperCase() === 'Z' ? 0 : (m[8][0] === '-' ? -1 : 1) * (+m[8].slice(1, 3) * 60 + +m[8].slice(-2));
+    st.abs = asUtc(st) - off * 60000;
+  }
+  return st;
 }
 function wallIn(zone, ms) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit',
@@ -1028,7 +1036,10 @@ function toLocal(st, zone) {
 const rootOf = (product, contract) => {
   const p = String(product || '').trim().toUpperCase();
   if (p) return p;
-  const c = String(contract || '').trim().toUpperCase(), m = /^([A-Z0-9]+?)[FGHJKMNQUVXZ]\d{1,2}$/.exec(c);
+  let c = String(contract || '').trim().toUpperCase().replace(/^\//, '');
+  const parts = c.split('.');
+  if (parts.length >= 5 && parts[0] === 'CON') c = parts[3];   // CON.F.US.MNQ.Z26
+  const m = /^([A-Z0-9]+?)[FGHJKMNQUVXZ]\d{1,2}$/.exec(c);
   return m ? m[1] : c;
 };
 const cmpId = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
@@ -1036,8 +1047,10 @@ const cmpId = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 // Reads an Orders (or Fills / Performance) export into executions: one row per fill.
 function tvRead(text) {
   const rows = parseCsv(text);
-  if (rows.length < 2) throw new Error('empty');
+  if (!rows.length) throw new Error('format');
   const head = rows[0].map(hkey);
+  if (head.includes('enteredat') && head.includes('exitedat') && head.includes('pnl')) return pxRead(rows, head);
+  if (rows.length < 2) throw new Error('empty');
   const col = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
   const cell = (r, ...idx) => { for (const i of idx) if (i >= 0 && r[i] != null && String(r[i]).trim() !== '') return String(r[i]).trim(); return ''; };
   const raw = [];
@@ -1075,6 +1088,51 @@ function tvRead(text) {
   if (!execs.length) throw new Error('nofills');
   return { kind, execs, accounts: [...new Set(execs.map(x => x.acct).filter(Boolean))] };
 }
+
+// ProjectX (the prop-firm platform): the Trades export already has one row per trade, with P&L and costs.
+function pxRead(rows, head) {
+  const col = n => head.indexOf(n);
+  const c = { id: col('id'), name: col('contractname'), in: col('enteredat'), out: col('exitedat'), pin: col('entryprice'),
+    pout: col('exitprice'), fees: col('fees'), pnl: col('pnl'), size: col('size'), type: col('type'), comm: col('commissions') };
+  const cell = (r, i) => i >= 0 && r[i] != null ? String(r[i]).trim() : '';
+  const body = rows.slice(1);
+  if (!body.length) throw new Error('empty');
+  const dmy = body.some(r => { const m = /^(\d{1,2})\/(\d{1,2})\//.exec(cell(r, c.in)); return m && +m[1] > 12; });
+  const money0 = v => { const x = parseNum(String(v).replace(/^\((.*)\)$/, '-$1')); return x == null || isNaN(x) ? 0 : x; };
+  const trips = body.map((r, i) => {
+    const type = cell(r, c.type);
+    const dir = /^(l|b|0$)/i.test(type) ? 'long' : /^(s|1$)/i.test(type) ? 'short' : null;
+    return { id: cell(r, c.id) || String(i), contract: cell(r, c.name), root: rootOf('', cell(r, c.name)), dir,
+      st: parseStamp(cell(r, c.in), dmy), et: parseStamp(cell(r, c.out), dmy), qty: Math.abs(parseNum(cell(r, c.size)) || 0),
+      pin: parseNum(cell(r, c.pin)), pout: parseNum(cell(r, c.pout)),
+      pnl: money0(cell(r, c.pnl)), cost: Math.abs(money0(cell(r, c.fees))) + Math.abs(money0(cell(r, c.comm))) };
+  }).filter(x => x.st && x.et && x.dir && x.qty);
+  if (!trips.length) throw new Error('nofills');
+  return { kind: 'ProjectX', trips, accounts: [], hasCosts: trips.some(x => x.cost) };
+}
+// Rows of one position (added to, or closed in parts) become one trade.
+function pxTrades(trips, zone, fee) {
+  const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
+  const xs = trips.map(x => ({ ...x, a: toLocal(x.st, zone), b: toLocal(x.et, zone) })).sort((p, q) => p.a.key - q.a.key || cmpId(p.id, q.id));
+  const groups = [];
+  for (const x of xs) {
+    const g = groups.find(g => g.contract === x.contract && g.dir === x.dir && x.a.key <= g.endKey);
+    if (g) { g.rows.push(x); g.endKey = Math.max(g.endKey, x.b.key); if (x.b.key >= g.end.key) g.end = x.b; }
+    else groups.push({ contract: x.contract, dir: x.dir, rows: [x], endKey: x.b.key, start: x.a, end: x.b });
+  }
+  const trades = groups.map(g => {
+    const qty = g.rows.reduce((s, x) => s + x.qty, 0);
+    const avg = k => round(g.rows.reduce((s, x) => s + (x[k] || 0) * x.qty, 0) / qty, 4);
+    const gross = round(g.rows.reduce((s, x) => s + x.pnl, 0), 2);
+    // Costs from the file when it has them; otherwise the commission per contract typed in the preview.
+    const fees = round(g.rows.some(x => x.cost) ? g.rows.reduce((s, x) => s + x.cost, 0) : (fee || 0) * qty, 2);
+    return { key: 'px:' + g.rows.map(x => x.id).sort(cmpId).join('-'), acct: '', symbol: g.rows[0].root, dir: g.dir,
+      date: g.start.date, time: g.start.time, exitTime: g.end.time, qty, contracts: qty,
+      entryPrice: avg('pin'), exitPrice: avg('pout'), gross, fees, pnl: round(gross - fees, 2) };
+  });
+  return { trades, open: 0 };
+}
+const tvBuild = (file, zone, fee) => file.trips ? pxTrades(file.trips, zone, fee) : tvTrades(file.execs, zone, fee);
 
 // Pairs fills into trades: a trade runs from flat to flat, per account and contract.
 function tvTrades(execs, zone, fee) {
@@ -1133,7 +1191,7 @@ function tvPlan(list) {
   });
 }
 function tvCurrent() {
-  const all = tvTrades(tvFile.execs, tvState.zone, tvState.fee);
+  const all = tvBuild(tvFile, tvState.zone, tvState.fee);
   const list = all.trades.filter(x => tvState.fileAcct === 'all' || x.acct === tvState.fileAcct);
   return { list, open: all.open, plan: tvPlan(list) };
 }
@@ -1142,16 +1200,17 @@ async function tvOpen(file) {
   try { tvFile = tvRead(await file.text()); }
   catch (err) {
     tvFile = null;
-    box.replaceChildren(el('p', { className: 'warn', textContent: err.message === 'nofills'
-      ? 'לא נמצאו בקובץ עסקאות שבוצעו (רק פקודות שבוטלו או ממתינות).'
-      : 'הקובץ לא נראה כמו דוח Orders של Tradovate. ודא שהורדת מהלשונית Orders. אם זה כן הקובץ הנכון, שלח לי אותו ואתאים את הייבוא.' }));
+    box.replaceChildren(el('p', { className: 'warn', textContent: err.message === 'empty'
+      ? 'הקובץ ריק: אין בו עסקאות בטווח התאריכים שבחרת. ייצא שוב עם טווח רחב יותר, מיום לפני העסקה הראשונה ועד אחרי האחרונה.'
+      : err.message === 'nofills' ? 'לא נמצאו בקובץ עסקאות שבוצעו (רק פקודות שבוטלו או ממתינות).'
+      : 'הקובץ לא נראה כמו דוח עסקאות מ־ProjectX או מ־Tradovate. אם זה כן הקובץ הנכון, שלח לי אותו ואתאים את הייבוא.' }));
     return;
   }
   // The file doesn't say which clock it uses: pick the one that lines up with trades already in the journal.
   const remembered = tvGet('tj-tz', 'local');
   const last = trades.length ? [...trades].sort(byTime).at(-1) : null;
   tvState = { acct: last ? acctOf(last) : 'real', fileAcct: 'all', fee: Math.max(0, parseNum(tvGet('tj-fee', '0')) || 0), del: new Set() };
-  const fits = TV_ZONES.map(([z]) => [z, tvPlan(tvTrades(tvFile.execs, z, 0).trades).filter(p => p.action !== 'new').length])
+  const fits = TV_ZONES.map(([z]) => [z, tvPlan(tvBuild(tvFile, z, 0).trades).filter(p => p.action !== 'new').length])
     .sort((a, b) => b[1] - a[1] || (a[0] === remembered ? -1 : b[0] === remembered ? 1 : 0));
   Object.assign(tvState, { zone: fits[0][1] > 0 ? fits[0][0] : remembered, auto: fits[0][1] > 0 });
   tvRender();
@@ -1173,7 +1232,7 @@ function tvRender() {
     sel('חשבון ביומן', tvState.acct, [['real', 'אמיתי'], ['demo', 'דמו']], v => { tvState.acct = v; tvRender(); }),
     ...(tvFile.accounts.length > 1 ? [sel('חשבון בקובץ', tvState.fileAcct, [['all', 'כל החשבונות'], ...tvFile.accounts.map(a => [a, a])],
       v => { tvState.fileAcct = v; tvRender(); })] : []),
-    el('label', {}, 'עמלה לחוזה, הלוך וחזור ($)', feeInput));
+    ...(tvFile.hasCosts ? [] : [el('label', {}, 'עמלה לחוזה, הלוך וחזור ($)', feeInput)]));
   const count = a => plan.filter(p => p.action === a).length;
   const n = { new: count('new'), merge: count('merge'), update: count('update'), same: count('same') };
   const unknown = list.filter(x => x.pnl == null).length;
@@ -1230,7 +1289,9 @@ async function tvApply(plan) {
   for (const { x, action, target } of plan) {
     if (action === 'same') continue;
     const facts = { ext: x.key, src: 'tradovate', date: x.date, time: x.time, exitTime: x.exitTime, symbol: x.symbol, dir: x.dir,
-      qty: x.qty, pnl: x.pnl, fees: x.fees, entryPrice: x.entryPrice, exitPrice: x.exitPrice, tvAccount: x.acct };
+      qty: x.qty, pnl: x.pnl, fees: x.fees, entryPrice: x.entryPrice, exitPrice: x.exitPrice, tvAccount: x.acct,
+      // Out at the entry price: a BE, even after commissions.
+      ...(x.gross === 0 ? { res: 'be' } : {}) };
     if (target) {
       const t = { ...target, ...facts };
       // A stop written by hand gives the real R with the exact result.
