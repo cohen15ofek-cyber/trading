@@ -134,7 +134,8 @@ const parseNum = s => {
   const neg = /[-\u2212]/.test(t), v = Number(t.replace(/[-\u2212]/g, ''));
   return isFinite(v) && t.replace(/[-\u2212]/g, '') !== '' ? (neg ? -v : v) : NaN;
 };
-const resultOf = t => { const p = pnlOf(t); return p > 0 ? ['win', 'ניצחון'] : p < 0 ? ['loss', 'הפסד'] : ['be', 'BE']; };
+const resultOf = t => { const p = pnlOf(t); return t.res === 'be' || !p ? ['be', 'BE'] : p > 0 ? ['win', 'ניצחון'] : ['loss', 'הפסד']; };
+const isWin = t => resultOf(t)[0] === 'win', isLoss = t => resultOf(t)[0] === 'loss';
 const byTime = (a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')) || String(a.id).localeCompare(String(b.id));
 
 /* ---------- state ---------- */
@@ -184,7 +185,7 @@ function analyzeDay(date) {
     if (prev && endOf(prev) != null && mins(t.time) != null && mins(t.time) - endOf(prev) < BREAK_MIN) broken.add(4);
     if (t.kept === false) (t.broken || []).forEach(b => broken.add(b));
     const p = pnlOf(t);
-    if (p < 0) losses++; else if (p > 0) wins++; else bes++;
+    if (isLoss(t)) losses++; else if (isWin(t)) wins++; else bes++;
     cum += p; prev = t;
   });
   if (cum < -S.maxLoss) broken.add(6);
@@ -528,7 +529,7 @@ function kpi(label, value, valueCls, visual, foot) {
 }
 function renderTiles(list) {
   const vals = list.map(valOf), net = vals.reduce((s, x) => s + x, 0);
-  const wins = list.filter(t => pnlOf(t) > 0), losses = list.filter(t => pnlOf(t) < 0);
+  const wins = list.filter(isWin), losses = list.filter(isLoss);
   const w = wins.length, l = losses.length, be = list.length - w - l;
   const gw = sumU(wins), gl = -sumU(losses);
   const avgW = w ? gw / w : 0, avgL = l ? gl / l : 0;
@@ -710,7 +711,7 @@ function renderBars(sel, list, keysOf, order, inR = unit === 'R') {
   const fmt = v => inR ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'R' : money(v);
   list.forEach(t => keysOf(t).forEach(k => {
     const g = groups.get(k) || { n: 0, pnl: 0, wins: 0 };
-    const p = inR ? rOf(t) || 0 : pnlOf(t); g.n++; g.pnl += p; if (pnlOf(t) > 0) g.wins++;
+    const p = inR ? rOf(t) || 0 : pnlOf(t); g.n++; g.pnl += p; if (isWin(t)) g.wins++;
     groups.set(k, g);
   }));
   let rows = [...groups.entries()];
@@ -816,9 +817,11 @@ function openForm(t) {
   e.notes.value = t ? t.notes || '' : '';
   if (t) {
     const p = pnlOf(t), r = rOf(t);
-    e.res.value = p > 0 ? 'win' : p < 0 ? 'loss' : 'be';
-    e.amount.value = Math.abs(p);
-    e.r.value = r == null ? '' : Math.abs(r);
+    const res = resultOf(t)[0];
+    e.res.value = res;
+    // A BE keeps its sign, so slippage shows as -4 or 6.
+    e.amount.value = res === 'be' ? (p ? p : 0) : Math.abs(p);
+    e.r.value = r == null ? '' : res === 'be' ? r : Math.abs(r);
     const k = kindOf(t);
     if (KIND[k]) e.kind.value = k;
     if (t.mind) e.mind.value = t.mind;
@@ -853,17 +856,19 @@ function scoreFrom(t) {
 }
 function readForm() {
   const e = $('#form').elements;
-  const sign = e.res.value === 'loss' ? -1 : e.res.value === 'be' ? 0 : 1;
+  const isBE = e.res.value === 'be';
+  const sign = e.res.value === 'loss' ? -1 : 1;
   const kind = e.kind.value || null;
   const mistakes = checked('#mistakes');
-  const pnl = sign * Math.abs(parseNum(e.amount.value) || 0);
+  // BE: the amount as typed, a few dollars either way for slippage.
+  const pnl = isBE ? okNum(e.amount.value) || 0 : sign * Math.abs(parseNum(e.amount.value) || 0);
   const risk = riskOf(e) ?? (editing && editing.stopPts == null ? editing.risk ?? null : null);
   // R typed by hand wins; otherwise it is the result divided by the dollars at risk.
   const rTyped = okNum(e.r.value);
-  const r = rTyped != null ? sign * Math.abs(rTyped) : risk ? Math.round(pnl / risk * 100) / 100 : null;
+  const r = rTyped != null ? (isBE ? rTyped : sign * Math.abs(rTyped)) : risk ? Math.round(pnl / risk * 100) / 100 : null;
   const t = {
     id: editing ? editing.id : uid(), rv: RULES_VERSION,
-    date: e.date.value, time: e.time.value, symbol: e.symbol.value, dir: e.dir.value, acct: e.acct.value || 'real',
+    date: e.date.value, time: e.time.value, symbol: e.symbol.value, dir: e.dir.value, acct: e.acct.value || 'real', res: e.res.value,
     qty: okNum(e.qty.value) == null ? null : Math.abs(okNum(e.qty.value)),
     stopPts: okNum(e.stopPts.value) == null ? null : Math.abs(okNum(e.stopPts.value)),
     risk, pnl, r, kind, kept: kind == null ? null : kind !== 'broke',
@@ -885,11 +890,11 @@ function readForm() {
 }
 function updateForm() {
   const e = $('#form').elements;
-  // Typing a minus sign (e.g. -1R or -50) marks the trade as a loss on its own.
-  if (parseNum(e.amount.value) < 0 || parseNum(e.r.value) < 0) e.res.value = 'loss';
+  // Typing a minus sign (e.g. -1R or -50) marks the trade as a loss on its own, unless it is a BE with slippage.
+  if (e.res.value !== 'be' && (parseNum(e.amount.value) < 0 || parseNum(e.r.value) < 0)) e.res.value = 'loss';
   const isBE = e.res.value === 'be';
   e.amount.required = !isBE;
-  if (isBE) { e.amount.value = 0; e.r.value = 0; }
+  e.amount.placeholder = isBE ? '0, או סליפג׳ כמו ‎-4 או 6' : '103 או ‎-103';
   const risk = riskOf(e), qty = okNum(e.qty.value), rr = okNum(e.rr.value);
   const over = overSize({ qty: qty == null ? null : Math.abs(qty), symbol: e.symbol.value });
   $('#risk-calc').textContent = risk == null ? '' : `סיכון בעסקה: $${risk.toLocaleString('en-US')}`;
