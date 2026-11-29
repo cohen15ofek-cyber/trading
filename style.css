@@ -275,3 +275,4 @@ td.pending { color: var(--accent-d); font-weight: 650; }
 .acct-bar.goal div { background: var(--accent); }
 .acct-card details summary { cursor: pointer; color: var(--text2); font-size: 14px; }
 .acct-card details[open] .fgrid { margin-top: 10px; }
+.acct-manual { font-size: 12px; font-weight: 500; }
