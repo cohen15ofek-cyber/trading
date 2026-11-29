@@ -263,3 +263,5 @@ td.pending { color: var(--accent-d); font-weight: 650; }
 .tv-orphans { display: flex; flex-direction: column; gap: 6px; border: 1px solid #f1c2c5; background: #fff8f8; border-radius: 10px; padding: 10px 12px; }
 .tv-orphans p { margin: 0; font-weight: 500; }
 .tv-orphans label { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13px; cursor: pointer; }
+.tv-orphan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.tv-orphan select { font-size: 13px; padding: 4px 6px; }

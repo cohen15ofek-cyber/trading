@@ -1055,17 +1055,17 @@ function tvRead(text) {
   const cell = (r, ...idx) => { for (const i of idx) if (i >= 0 && r[i] != null && String(r[i]).trim() !== '') return String(r[i]).trim(); return ''; };
   const raw = [];
   let kind;
-  if (col('buyprice') >= 0 && col('sellprice') >= 0 && col('boughttimestamp') >= 0 && col('soldtimestamp') >= 0) {
-    // Performance: each row is a buy fill paired with a sell fill; split it back into the two fills.
-    kind = 'Performance';
-    const c = { sym: col('symbol', 'contract'), qty: col('qty', 'quantity'), bp: col('buyprice'), sp: col('sellprice'),
-      bt: col('boughttimestamp'), stt: col('soldtimestamp'), bid: col('buyfillid'), sid: col('sellfillid'), acct: col('account') };
+  if (col('buyprice') >= 0 && col('sellprice') >= 0 && col('boughttimestamp', 'boughtat') >= 0 && col('soldtimestamp', 'soldat') >= 0) {
+    // Performance / Position History: each row is a buy paired with a sell; split it back into the two fills.
+    kind = col('boughtat') >= 0 ? 'Position History' : 'Performance';
+    const c = { sym: col('symbol', 'contract'), qty: col('qty', 'quantity', 'pairedqty'), bp: col('buyprice'), sp: col('sellprice'),
+      bt: col('boughttimestamp', 'boughtat'), stt: col('soldtimestamp', 'soldat'), bid: col('buyfillid'), sid: col('sellfillid'), acct: col('account') };
     rows.slice(1).forEach((r, i) => {
       const qty = Math.abs(parseNum(cell(r, c.qty)));
       if (!qty) return;
       const base = { acct: cell(r, c.acct), contract: cell(r, c.sym), root: rootOf('', cell(r, c.sym)), qty };
-      raw.push({ ...base, side: 1, price: parseNum(cell(r, c.bp)), t: cell(r, c.bt), id: cell(r, c.bid) || 'b' + i });
-      raw.push({ ...base, side: -1, price: parseNum(cell(r, c.sp)), t: cell(r, c.stt), id: cell(r, c.sid) || 's' + i });
+      raw.push({ ...base, side: 1, price: parseNum(cell(r, c.bp)), t: cell(r, c.bt), id: cell(r, c.bid) || `b${cell(r, c.bt)}@${cell(r, c.bp)}x${qty}` });
+      raw.push({ ...base, side: -1, price: parseNum(cell(r, c.sp)), t: cell(r, c.stt), id: cell(r, c.sid) || `s${cell(r, c.stt)}@${cell(r, c.sp)}x${qty}` });
     });
   } else {
     kind = 'Orders';
@@ -1175,9 +1175,12 @@ function tvTrades(execs, zone, fee) {
 }
 
 // What each imported trade does in the journal: new, joins a trade logged by hand, updates, or is already there.
-function tvPlan(list) {
-  const used = new Set();
+function tvPlan(list, links = tvState.links || new Map()) {
+  // A hand-logged trade linked by choice (id -> imported key) takes that trade, whatever the time gap.
+  const used = new Set(links.keys()), linkTo = new Map([...links].map(([id, key]) => [key, id]));
   return list.map(x => {
+    const chosen = linkTo.has(x.key) && trades.find(t => t.id === linkTo.get(x.key));
+    if (chosen) return { x, action: 'merge', target: chosen };
     const near = t => mins(t.time) == null || mins(x.time) == null ? Infinity : Math.abs(mins(t.time) - mins(x.time));
     let target = trades.find(t => t.ext === x.key && !used.has(t.id));
     if (!target) target = trades.filter(t => !used.has(t.id) && t.date === x.date && t.dir === x.dir && acctOf(t) === tvState.acct
@@ -1209,7 +1212,7 @@ async function tvOpen(file) {
   // The file doesn't say which clock it uses: pick the one that lines up with trades already in the journal.
   const remembered = tvGet('tj-tz', 'local');
   const last = trades.length ? [...trades].sort(byTime).at(-1) : null;
-  tvState = { acct: last ? acctOf(last) : 'real', fileAcct: 'all', fee: Math.max(0, parseNum(tvGet('tj-fee', '0')) || 0), del: new Set() };
+  tvState = { acct: last ? acctOf(last) : 'real', fileAcct: 'all', fee: Math.max(0, parseNum(tvGet('tj-fee', '0')) || 0), del: new Set(), links: new Map() };
   const fits = TV_ZONES.map(([z]) => [z, tvPlan(tvBuild(tvFile, z, 0).trades).filter(p => p.action !== 'new').length])
     .sort((a, b) => b[1] - a[1] || (a[0] === remembered ? -1 : b[0] === remembered ? 1 : 0));
   Object.assign(tvState, { zone: fits[0][1] > 0 ? fits[0][0] : remembered, auto: fits[0][1] > 0 });
@@ -1246,11 +1249,14 @@ function tvRender() {
       td(fmtDate(p.x.date), 'num'), td(p.x.time, 'num'), td(p.x.exitTime, 'num'), td(p.x.symbol, 'ltr'), td(DIR[p.x.dir]),
       td(String(p.x.qty), 'num'), td(String(p.x.entryPrice), 'num'), td(String(p.x.exitPrice), 'num'),
       td(p.x.pnl == null ? 'לא ידוע' : money(p.x.pnl), 'num ' + cls(p.x.pnl || 0)), td(what(p)))))));
-  const linked = new Set(plan.filter(p => p.target).map(p => p.target.id));
-  // Only days the file has trades on: there a hand-logged trade may already be part of an imported one.
+  // Hand-logged trades the automatic match left out, on days the file has trades: they may be the same trades at another time.
+  const base = tvPlan(list, new Map());
+  const autoLinked = new Set(base.filter(p => p.target).map(p => p.target.id));
   const fileDays = new Set(dates);
-  const orphans = trades.filter(t => !t.ext && acctOf(t) === tvState.acct && fileDays.has(t.date) && !linked.has(t.id)).sort(byTime);
+  const orphans = trades.filter(t => !t.ext && acctOf(t) === tvState.acct && fileDays.has(t.date) && !autoLinked.has(t.id)).sort(byTime);
   for (const id of [...tvState.del]) if (!orphans.some(t => t.id === id)) tvState.del.delete(id);
+  for (const [id, key] of [...tvState.links]) if (!orphans.some(t => t.id === id) || !list.some(x => x.key === key)) tvState.links.delete(id);
+  const freeOn = d => base.filter(p => p.action === 'new' && p.x.date === d).map(p => p.x);
   const todo = n.new + n.merge + n.update + tvState.del.size;
   const go = el('button', { type: 'button', className: 'primary', disabled: !todo || unknown > 0,
     textContent: todo ? 'ייבוא: ' + [n.new && (n.new === 1 ? 'עסקה חדשה אחת' : n.new + ' עסקאות חדשות'),
@@ -1277,11 +1283,23 @@ function tvRender() {
     controls,
     table,
     ...(orphans.length ? [el('div', { className: 'tv-orphans' },
-      el('p', { className: 'warn', textContent: 'עסקאות שרשמת ביד בימים האלה ולא נמצאו בקובץ. אם עסקה כזו כבר כלולה בעסקה מהקובץ '
-        + '(למשל כשהוספת חוזה לפוזיציה פתוחה), סמן אותה למחיקה כדי שלא תיספר פעמיים:' }),
-      ...orphans.map(t => el('label', {}, el('input', { type: 'checkbox', checked: tvState.del.has(t.id),
-        onchange: e => { e.target.checked ? tvState.del.add(t.id) : tvState.del.delete(t.id); tvRender(); } }),
-        `#${numbering.get(t.id)} · ${fmtDate(t.date)} ${t.time || ''} · ${DIR[t.dir] || ''} · ${money(pnlOf(t))}`)))] : []),
+      el('p', { className: 'warn', textContent: 'עסקאות שרשמת ביד בימים האלה ולא נמצאו בקובץ באותה שעה. אם זו אותה עסקה בשעה אחרת, '
+        + 'חבר אותה לעסקה מהקובץ: המספרים יתעדכנו וההערות והתמונות יישארו. אם היא כבר כלולה בעסקה אחרת, מחק אותה כדי שלא תיספר פעמיים.' }),
+      ...orphans.map(t => {
+        const choice = el('select', {},
+          el('option', { value: 'keep', textContent: 'להשאיר כמו שהיא' }),
+          ...freeOn(t.date).filter(x => !(([...tvState.links].find(([id, k]) => k === x.key && id !== t.id))))
+            .map(x => el('option', { value: x.key, textContent: `לחבר לעסקה מהקובץ ב־${x.time} · ${DIR[x.dir]} · ${money(x.pnl)}` })),
+          el('option', { value: 'del', textContent: 'למחוק (כפולה)' }));
+        choice.value = tvState.del.has(t.id) ? 'del' : tvState.links.get(t.id) || 'keep';
+        choice.onchange = () => {
+          tvState.del.delete(t.id); tvState.links.delete(t.id);
+          if (choice.value === 'del') tvState.del.add(t.id); else if (choice.value !== 'keep') tvState.links.set(t.id, choice.value);
+          tvRender();
+        };
+        return el('div', { className: 'tv-orphan' }, el('span', { textContent: `#${numbering.get(t.id)} · ${fmtDate(t.date)} ${t.time || ''} · ${DIR[t.dir] || ''} · ${money(pnlOf(t))}`
+          + (t.notes ? ' · יש הערות' : '') + ((t.images || []).length ? ' · יש תמונה' : '') }), choice);
+      }))] : []),
     el('div', { className: 'row end' }, el('button', { type: 'button', className: 'ghost', textContent: 'ביטול', onclick: () => { tvFile = null; tvRender(); } }), go));
 }
 async function tvApply(plan) {
