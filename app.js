@@ -634,7 +634,7 @@ function renderLeaks(list) {
     ['העברה לברייק איבן לפני 1R', String(early.length), early.length ? 'warn' : ''],
     ['ניצחונות שפספסתי (יצאתי, והמחיר הגיע ליעד)', String(missed.length), missed.length ? 'warn' : ''],
     ['עסקאות בלי ניהול עסקה מתועד', `${undocumented.length} מתוך ${list.length}`, undocumented.length ? 'warn' : ''],
-  ]));
+  ].filter(r => r[1] !== '0')));
 }
 function renderDays() {
   const all = [...new Set([...processDays(), ...days.keys()])].filter(inRange).sort().reverse();
@@ -1336,9 +1336,12 @@ async function tvApply(plan) {
 /* ---------- render ---------- */
 function showView(name) {
   $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.view === name));
+  // The report opens on all the trades when the chosen month has none yet.
+  if (name === 'gap' && !filtered().length && trades.length) { month = 'all'; render(); }
+  document.body.dataset.view = name;
   $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
   $('#daybar').hidden = !['pre', 'rules'].includes(name);
-  const title = { pre: 'Pre-market', analyses: 'הניתוחים שלי', rules: 'החוקים שלי', journal: 'יומן עסקאות', data: 'ייבוא וגיבוי' }[name];
+  const title = { gap: '', pre: 'Pre-market', analyses: 'הניתוחים שלי', rules: 'החוקים שלי', journal: 'יומן עסקאות', data: 'ייבוא וגיבוי' }[name];
   $('#page-title').hidden = !title; $('#page-title').textContent = title || '';
 }
 function renderMonths() {
@@ -1357,7 +1360,7 @@ function renderMonths() {
 function render() {
   const list = filtered();
   renderMonths(); renderPre(); renderAnalyses(); renderRules(); renderTable(list);
-  renderTiles(list); renderCalendar(list); renderLeaks(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
+  renderTiles(list); renderCalendar(list); renderLeaks(list); renderGap(list); renderPhase(); renderWeek(); renderScores(); renderEquity(list); renderDays();
   renderBars('#by-kept', list, t => [kindLabel(t)], [...Object.values(KIND), 'עמדתי בחוקים (לפני הסיווג)', 'לא סווג']);
   renderBars('#by-rule', list.filter(t => t.kept === false), t => (t.broken || []).length ? t.broken.map(b => 'חוק ' + b) : ['לא צוין']);
   renderBars('#by-dir', list, t => [DIR[t.dir] || '—'], ['לונג', 'שורט', 'ניטרלי']);

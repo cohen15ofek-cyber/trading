@@ -369,3 +369,26 @@ dialog::backdrop { background: rgba(28, 22, 64, .5); }
 .auth-box { display: flex; flex-direction: column; gap: 12px; }
 .auth-box p { margin: 0; }
 @media (max-width: 820px) { .sync-btn { width: auto; padding: 7px 10px; font-size: 12px; } }
+
+/* "What separates me" report */
+.kpis.gap3 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+@media (min-width: 900px) { .kpis.gap3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.legend-row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text2); }
+.lg { display: inline-block; width: 18px; height: 3px; border-radius: 2px; margin-inline-end: 6px; vertical-align: middle; }
+.lg.a { background: var(--text2); } .lg.c { background: var(--pos); }
+.cost, .cost > div { display: flex; flex-direction: column; gap: 12px; }
+.cost h3 { margin: 4px 0 0; }
+.cost-row { display: flex; flex-direction: column; gap: 3px; }
+.cost-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.cost-track { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; }
+.cost-bar { height: 100%; border-radius: 4px; }
+.cost-bar.n { background: var(--neg); } .cost-bar.p { background: var(--pos); }
+.cost-sub { font-size: 12px; }
+table.nums { font-size: 14px; }
+table.nums th, table.nums td { padding: 8px 10px; white-space: normal; }
+table.nums th { background: none; }
+table.nums td:first-child { color: var(--text2); }
+table.nums tbody tr:hover td { background: none; }
+#gap-nums p { margin: 8px 0 0; }
+/* The "day is over" banner belongs to the screens of the trading day */
+body:not([data-view="pre"]):not([data-view="rules"]):not([data-view="journal"]) #lock { display: none !important; }
