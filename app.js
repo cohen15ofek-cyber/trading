@@ -652,7 +652,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
 function lineChart(box, pts, opts) {
   if (!pts.length) { box.replaceChildren(el('p', { className: 'muted', textContent: 'אין נתונים להצגה.' })); return; }
-  const W = 900, H = 260, L = 64, R = 16, T = 12, B = 26;
+  const W = 640, H = 260, L = 56, R = 16, T = 12, B = 26;
   let lo = opts.lo ?? Math.min(...pts.map(p => p.y)), hi = opts.hi ?? Math.max(...pts.map(p => p.y));
   if (opts.lo == null) { if (lo === hi) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
   const X = i => L + (pts.length === 1 ? (W - L - R) / 2 : i / (pts.length - 1) * (W - L - R));
@@ -665,8 +665,10 @@ function lineChart(box, pts, opts) {
   }
   const first = svgEl('text', { x: L, y: H - 6 }); first.textContent = opts.first; svg.append(first);
   const last = svgEl('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }); last.textContent = opts.last; svg.append(last);
-  svg.append(svgEl('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(p.y)).join(' '), fill: 'none',
-    stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(p.y)).join(' ');
+  if (opts.area && pts.length > 1) { const base = Y(Math.max(lo, Math.min(hi, 0)));
+    svg.append(svgEl('path', { d: `${line} L${X(pts.length - 1)} ${base} L${X(0)} ${base} Z`, fill: 'var(--accent)', 'fill-opacity': 0.12 })); }
+  svg.append(svgEl('path', { d: line, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
   if (pts.length <= 40) pts.forEach((p, i) => svg.append(svgEl('circle', { cx: X(i), cy: Y(p.y), r: 4, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 2 })));
   const cross = svgEl('line', { y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
   svg.append(cross);
@@ -690,7 +692,7 @@ function renderEquity(list) {
   $('#equity-title').textContent = `רווח/הפסד מצטבר (${unit === 'R' ? 'R' : '$'})`;
   const pts = list.length ? [{ y: 0, tip: 'התחלה · ' + fmtU(0) }, ...list.map(t => { const p = valOf(t); eq += p;
     return { y: eq, tip: `${t.date} · עסקה ${fmtU(p)} · מצטבר ${fmtU(eq)}` }; })] : [];
-  lineChart($('#equity'), pts, { label: 'רווח/הפסד מצטבר', ref: 0,
+  lineChart($('#equity'), pts, { label: 'רווח/הפסד מצטבר', ref: 0, area: true,
     fmt: v => unit === 'R' ? num(v, 1) + 'R' : '$' + v.toLocaleString('en-US'),
     first: list.length ? list[0].date : '', last: list.length ? list[list.length - 1].date : '' });
 }
@@ -1333,6 +1335,8 @@ function showView(name) {
   $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.view === name));
   $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
   $('#daybar').hidden = !['pre', 'rules'].includes(name);
+  const title = { pre: 'Pre-market', analyses: 'הניתוחים שלי', rules: 'החוקים שלי', journal: 'יומן עסקאות', data: 'ייבוא וגיבוי' }[name];
+  $('#page-title').hidden = !title; $('#page-title').textContent = title || '';
 }
 function renderMonths() {
   const ms = [...new Set([localDate().slice(0, 7), ...trades.map(t => t.date.slice(0, 7)), ...[...days.keys()].map(d => d.slice(0, 7))])]
@@ -1489,6 +1493,6 @@ async function init() {
   });
   await refresh();
   loadDayForms();
-  showView('pre');
+  showView('summary');
 }
 init();
