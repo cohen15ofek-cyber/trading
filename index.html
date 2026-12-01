@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>יומן מסחר – משמעת ועקביות</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <aside class="side">
@@ -18,6 +18,7 @@
     <button role="tab" data-view="journal" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>יומן</span></button>
     <button role="tab" data-view="data" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 19h16"/></svg><span>ייבוא וגיבוי</span></button>
   </nav>
+  <button type="button" id="sync-btn" class="sync-btn" data-state="out"><span class="dot"></span><span id="sync-text">כניסה לסנכרון</span></button>
   <p class="side-foot">המטרה היא 100/100,<br>לא כסף.</p>
 </aside>
 
@@ -281,7 +282,7 @@
     </div>
     <div class="card">
       <h2>גיבוי ושחזור</h2>
-      <p class="muted">הנתונים נשמרים בדפדפן הזה בלבד. מומלץ לייצא גיבוי באופן קבוע.</p>
+      <p class="muted">הנתונים נשמרים בדפדפן הזה. כשאתה מחובר לסנכרון (הכפתור בתפריט), הם נשמרים גם בחשבון שלך ומופיעים בכל מכשיר. גיבוי לקובץ עדיין שווה לעשות מדי פעם.</p>
       <div class="row">
         <button id="btn-export">ייצוא גיבוי מלא (JSON)</button>
         <button id="btn-csv">ייצוא עסקאות לאקסל (CSV)</button>
@@ -373,8 +374,34 @@
   </form>
 </dialog>
 
+<dialog id="auth">
+  <form id="auth-form" method="dialog">
+    <h2>סנכרון בין מכשירים</h2>
+    <div id="auth-out" class="auth-box">
+      <p class="muted">נכנסים עם אותו אימייל וסיסמה במחשב ובטלפון, והיומן מסתנכרן לבד.</p>
+      <label>אימייל <input type="email" name="email" dir="ltr" autocomplete="username" required></label>
+      <label>סיסמה (לפחות 8 תווים) <input type="password" name="password" dir="ltr" autocomplete="current-password" minlength="8" required></label>
+      <p id="auth-err" class="warn" hidden></p>
+      <div class="row end">
+        <button type="button" class="ghost auth-close">סגירה</button>
+        <button type="button" id="auth-signup">הרשמה (פעם ראשונה)</button>
+        <button type="submit" class="primary">כניסה</button>
+      </div>
+    </div>
+    <div id="auth-in" class="auth-box" hidden>
+      <p>מחובר בתור <b id="auth-email" class="ltr"></b></p>
+      <p id="auth-status" class="muted"></p>
+      <div class="row end">
+        <button type="button" id="auth-signout" class="ghost">יציאה מהחשבון</button>
+        <button type="button" id="auth-now">סנכרן עכשיו</button>
+        <button type="button" class="primary auth-close">סגירה</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 <dialog id="viewer"><img id="viewer-img" alt="תמונה מוגדלת"></dialog>
 <div id="tip" class="tip" hidden></div>
-<script src="app.js?v=26"></script>
+<script src="sync.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

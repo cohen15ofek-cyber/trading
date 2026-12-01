@@ -106,7 +106,10 @@ function store(name, mode, fn) {
     tx.onerror = () => rej(tx.error);
   });
 }
-const put = (name, v) => store(name, 'readwrite', s => s.put(v));
+// Every save and delete goes through these two, so the sync knows what changed.
+const kindOfStore = name => name === 'trades' ? 'trade' : 'day';
+const put = async (name, v) => { const out = await store(name, 'readwrite', s => s.put(v)); Sync.mark(kindOfStore(name), name === 'trades' ? v.id : v.date); return out; };
+const del = async (name, key) => { await store(name, 'readwrite', s => s.delete(key)); Sync.mark(kindOfStore(name), key); };
 
 /* ---------- calculations ---------- */
 // Trades saved by the first version of the journal have prices instead of a typed result.
@@ -763,7 +766,7 @@ function renderTable(list) {
       el('button', { className: 'link', textContent: 'פרטים', onclick: () => { openDetail = openDetail === t.id ? null : t.id; render(); } }),
       el('button', { className: 'link', textContent: 'עריכה', onclick: () => openForm(t) }),
       el('button', { className: 'link', textContent: 'מחיקה', onclick: async () => {
-        if (confirm('למחוק את העסקה?')) { await store('trades', 'readwrite', s => s.delete(t.id)); await refresh(); } } }));
+        if (confirm('למחוק את העסקה?')) { await del('trades', t.id); await refresh(); } } }));
     body.append(el('tr', {},
       td('#' + numbering.get(t.id), 'num muted'), td(DAYS[new Date(t.date + 'T12:00').getDay()]), td(t.date + (t.time ? ' ' + t.time : ''), 'num'), el('td', {}, el('span', { className: 'ltr', textContent: t.symbol }), ...(acctOf(t) === 'demo' ? [' ', el('span', { className: 'res demo', textContent: 'דמו' })] : [])), td(DIR[t.dir] || ''),
       el('td', {}, el('span', { className: 'res ' + resultOf(t)[0], textContent: resultOf(t)[1] })),
@@ -1326,7 +1329,7 @@ async function tvApply(plan) {
     }
   }
   let deleted = 0;
-  for (const id of tvState.del) { await store('trades', 'readwrite', s => s.delete(id)); deleted++; }
+  for (const id of tvState.del) { await del('trades', id); deleted++; }
   return { added, updated, deleted };
 }
 
@@ -1444,6 +1447,7 @@ async function init() {
     input.addEventListener('change', () => {
       S[k] = input.type === 'number' ? (Number(input.value) || DEFAULTS[k]) : input.value;
       localStorage.setItem('tj-settings', JSON.stringify(S));
+      Sync.mark('settings', 'main');
       $$('#broken label').forEach((l, i) => { l.lastChild.textContent = `${i + 1}. ${RULES()[i]}`; });
       render();
     });
@@ -1485,7 +1489,7 @@ async function init() {
       for (const d of (data.days || []).filter(d => d && d.date)) await put('days', d);
       // A corrected backup can list trades to remove (duplicates replaced by the real ones).
       const gone = (data.deleted || []).filter(id => typeof id === 'string');
-      for (const id of gone) await store('trades', 'readwrite', s => s.delete(id));
+      for (const id of gone) await del('trades', id);
       alert(`יובאו ${valid.length} עסקאות.` + (gone.length ? ` הוסרו ${gone.length} כפולות.` : ''));
       await refresh(); loadDayForms();
     } catch { alert('הקובץ אינו קובץ גיבוי תקין.'); }
@@ -1494,5 +1498,6 @@ async function init() {
   await refresh();
   loadDayForms();
   showView('summary');
+  Sync.start();
 }
 init();

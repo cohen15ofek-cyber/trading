@@ -352,3 +352,20 @@ dialog::backdrop { background: rgba(28, 22, 64, .5); }
   .cal-d b, .cal-w b { font-size: 10px; }
 }
 .card.table-wrap { padding: 0; overflow-x: auto; }
+
+/* Sync button and account window */
+.sync-btn { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 12px; border-radius: 10px; font-size: 13px; text-align: start;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); color: #e6e1fb; }
+.sync-btn:hover { background: rgba(255, 255, 255, .13); }
+.sync-btn .dot { width: 9px; height: 9px; border-radius: 50%; background: #8f89b5; flex: none; }
+.sync-btn[data-state="ok"] .dot, .sync-btn[data-state="idle"] .dot { background: #34d399; }
+.sync-btn[data-state="syncing"] .dot { background: #fbbf24; animation: pulse 1s infinite; }
+.sync-btn[data-state="offline"] .dot { background: #fbbf24; }
+.sync-btn[data-state="error"] .dot { background: #f87171; }
+.sync-btn[data-state="out"] { border-color: var(--accent); color: #fff; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sync-btn .dot { animation: none !important; } }
+#auth { width: min(440px, 94vw); }
+.auth-box { display: flex; flex-direction: column; gap: 12px; }
+.auth-box p { margin: 0; }
+@media (max-width: 820px) { .sync-btn { width: auto; padding: 7px 10px; font-size: 12px; } }
