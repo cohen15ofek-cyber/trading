@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>יומן מסחר – משמעת ועקביות</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <aside class="side">
@@ -341,7 +341,10 @@
           <select name="dir"><option value="long">לונג</option><option value="short">שורט</option></select>
         </label>
         <label>חוזים <input type="text" name="qty" dir="ltr" inputmode="numeric" autocomplete="off" required></label>
-        <label>סטופ (נקודות) <input type="text" name="stopPts" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="40" required></label>
+        <label>סטופ
+          <span class="stop-in"><input type="text" name="stopPts" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="40" required>
+            <select name="stopUnit" aria-label="יחידת הסטופ"><option value="pts">נקודות</option><option value="ticks">טיקים</option></select></span>
+        </label>
         <label>תוצאה
           <select name="res"><option value="win">רווח</option><option value="loss">הפסד</option><option value="be">ברייק־איבן</option></select>
         </label>
@@ -434,8 +437,8 @@
 </dialog>
 <dialog id="viewer"><img id="viewer-img" alt="תמונה מוגדלת"></dialog>
 <div id="tip" class="tip" hidden></div>
-<script src="sync.js?v=28"></script>
-<script src="report.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="sync.js?v=29"></script>
+<script src="report.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

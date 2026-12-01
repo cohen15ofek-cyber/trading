@@ -34,7 +34,21 @@ const RULES_VERSION = 2;
 const OLD_MAP = { 2: 3, 3: 6, 4: 5, 6: 7 };
 const OLD_TEXT = { 1: 'סיכון לעסקה מעל המותר', 5: 'הזזת סטופ אחורה', 7: 'המשך מסחר אחרי היעד היומי',
   8: 'סטאפ שלא מהאסטרטגיה', 9: 'לייבים וקהילות בזמן הסשן', 10: 'מצב רגשי מתחת ל־6' };
-function migrateTrade(t) {
+// The stop can be typed in points or in ticks (4 ticks to a point on NQ, MNQ, ES and MES).
+const TICKS = 4;
+const round2 = v => Math.round(v * 100) / 100;
+const stopPoints = t => t.stopPts == null ? null : t.stopUnit === 'ticks' ? t.stopPts / TICKS : t.stopPts;
+const riskFrom = t => stopPoints(t) == null ? null : round2(stopPoints(t) * (POINT_VALUE[t.symbol] || 2) * (t.qty || 1));
+// Stops saved before the unit was asked were typed in ticks and counted as points, so the risk came out 4 times too big.
+// An R that the journal had worked out from that risk is worked out again; an R typed by hand stays.
+function migrateStop(t) {
+  if (t.stopPts == null || t.stopUnit) return t;
+  const fixed = { ...t, stopUnit: 'ticks' }, risk = riskFrom(fixed);
+  const auto = t.risk && t.pnl != null && t.r === round2(t.pnl / t.risk);
+  return { ...fixed, risk, ...(auto && risk ? { r: round2(t.pnl / risk) } : {}) };
+}
+const migrateTrade = t => migrateStop(migrateRules(t));
+function migrateRules(t) {
   if (t.rv >= RULES_VERSION) return t;
   const old = t.broken || [];
   return { ...t, rv: RULES_VERSION, broken: [...new Set(old.map(b => OLD_MAP[b]).filter(Boolean))],
@@ -784,7 +798,7 @@ function renderTable(list) {
       if (t.src === 'tradovate') line('מהפלטפורמה', [t.entryPrice != null && `כניסה ${t.entryPrice} → יציאה ${t.exitPrice}`,
         t.qty != null && `${t.qty} חוזים`, t.fees ? 'עמלות ' + money(-t.fees) : '', t.time && t.exitTime && `${t.time}–${t.exitTime}`,
         t.tvAccount && 'חשבון ' + t.tvAccount].filter(Boolean).join(' · '));
-      line('ניהול העסקה', [t.setup && 'סטאפ: ' + t.setup, t.qty != null && `${t.qty} חוזים`, t.stopPts != null && `סטופ ${t.stopPts} נק׳`, t.risk != null && 'סיכון: $' + t.risk, t.rr != null && 'יחס: 1:' + t.rr,
+      line('ניהול העסקה', [t.setup && 'סטאפ: ' + t.setup, t.qty != null && `${t.qty} חוזים`, t.stopPts != null && `סטופ ${round2(stopPoints(t))} נק׳`, t.risk != null && 'סיכון: $' + t.risk, t.rr != null && 'יחס: 1:' + t.rr,
         t.exitTime && 'יציאה ב־' + t.exitTime, ...Object.keys(Q).filter(k => t[k]).map(k => `${Q[k][0]}: ${qLabel(k, t[k])}`)]
         .filter(Boolean).join(' · '));
       line('חוקים שנשברו', (t.broken || []).map(b => `${b}. ${RULES()[b - 1]}`).join(' · '));
@@ -817,6 +831,7 @@ function openForm(t) {
   e.acct.value = t ? acctOf(t) : last ? acctOf(last) : 'real';
   e.qty.value = t ? t.qty ?? '' : last && last.qty != null ? last.qty : 1;
   e.stopPts.value = t && t.stopPts != null ? t.stopPts : '';
+  e.stopUnit.value = t && t.stopUnit ? t.stopUnit : tvGet('tj-stop-unit', 'pts');
   e.dir.value = t ? t.dir : 'long';
   e.setup.value = t ? t.setup || '' : '';
   e.rr.value = t && t.rr != null ? t.rr : '';
@@ -847,7 +862,7 @@ function openForm(t) {
 }
 // Dollars at risk = stop in points x dollars per point x contracts.
 const riskOf = e => { const q = okNum(e.qty.value), s = okNum(e.stopPts.value);
-  return q == null || s == null ? null : Math.abs(q) * Math.abs(s) * (POINT_VALUE[e.symbol.value] || 2); };
+  return q == null || s == null ? null : riskFrom({ qty: Math.abs(q), stopPts: Math.abs(s), stopUnit: e.stopUnit.value, symbol: e.symbol.value }); };
 const okNum = s => { const v = parseNum(s); return v == null || isNaN(v) ? null : v; };
 const checked = sel => $$(sel + ' input:checked').map(i => i.value);
 // The score follows from the answers, so it can't be filled in generously.
@@ -878,7 +893,7 @@ function readForm() {
     id: editing ? editing.id : uid(), rv: RULES_VERSION,
     date: e.date.value, time: e.time.value, symbol: e.symbol.value, dir: e.dir.value, acct: e.acct.value || 'real', res: e.res.value,
     qty: okNum(e.qty.value) == null ? null : Math.abs(okNum(e.qty.value)),
-    stopPts: okNum(e.stopPts.value) == null ? null : Math.abs(okNum(e.stopPts.value)),
+    stopPts: okNum(e.stopPts.value) == null ? null : Math.abs(okNum(e.stopPts.value)), stopUnit: e.stopUnit.value,
     risk, pnl, r, kind, kept: kind == null ? null : kind !== 'broke',
     broken: kind === 'broke' ? checked('#broken').map(Number) : [],
     randomWhy: kind === 'random' ? checked('#random-why') : [],
@@ -905,7 +920,8 @@ function updateForm() {
   e.amount.placeholder = isBE ? '0, או סליפג׳ כמו ‎-4 או 6' : '103 או ‎-103';
   const risk = riskOf(e), qty = okNum(e.qty.value), rr = okNum(e.rr.value);
   const over = overSize({ qty: qty == null ? null : Math.abs(qty), symbol: e.symbol.value });
-  $('#risk-calc').textContent = risk == null ? '' : `סיכון בעסקה: $${risk.toLocaleString('en-US')}`;
+  const sp = stopPoints({ stopPts: Math.abs(okNum(e.stopPts.value) ?? 0), stopUnit: e.stopUnit.value });
+  $('#risk-calc').textContent = risk == null ? '' : `סיכון בעסקה: $${risk.toLocaleString('en-US')} · סטופ של ${round2(sp)} נקודות (${round2(sp * TICKS)} טיקים)`;
   $('#random-box').hidden = e.kind.value !== 'random';
   $('#broken-box').hidden = e.kind.value !== 'broke';
   const ms = checked('#mistakes');
@@ -1318,7 +1334,7 @@ async function tvApply(plan) {
     if (target) {
       const t = { ...target, ...facts };
       // A stop written by hand gives the real R with the exact result.
-      if (t.stopPts != null) { t.risk = t.stopPts * (POINT_VALUE[t.symbol] || 2) * (t.qty || 1); t.r = Math.round(t.pnl / t.risk * 100) / 100; }
+      if (t.stopPts != null) { t.risk = riskFrom(t); t.r = round2(t.pnl / t.risk); }
       if (t.kind) t.score = scoreFrom(t);
       await put('trades', t); updated++;
     } else {
@@ -1462,6 +1478,7 @@ async function init() {
   $('#form').addEventListener('input', updateForm);
   $('#form').addEventListener('submit', async e => {
     e.preventDefault();
+    tvSet('tj-stop-unit', $('#form').elements.stopUnit.value); // next trade opens with the same unit
     await put('trades', readForm());
     $('#dlg').close();
     showView('journal');

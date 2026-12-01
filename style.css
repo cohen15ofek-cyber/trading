@@ -392,3 +392,6 @@ table.nums tbody tr:hover td { background: none; }
 #gap-nums p { margin: 8px 0 0; }
 /* The "day is over" banner belongs to the screens of the trading day */
 body:not([data-view="pre"]):not([data-view="rules"]):not([data-view="journal"]) #lock { display: none !important; }
+.stop-in { display: flex; gap: 4px; }
+.stop-in input { flex: 1; min-width: 0; } .stop-in select { flex: none; padding-inline: 6px; }
+#risk-calc { font-weight: 650; color: var(--text); }
